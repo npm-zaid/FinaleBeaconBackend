@@ -11,6 +11,7 @@ const {
   bookSession,
   getSessions,
   getSessionById,
+  getSessionStatus,
   getSessionIcs,
   updateStatus,
   sendReminders,
@@ -18,6 +19,7 @@ const {
 
 // Public discovery, locking, checkout, payment verification, webhook & calendar download
 router.route("/availability").get(getAvailability);
+router.route("/status").get(getSessionStatus);
 router.route("/lock").post(lockSlot);
 router.route("/checkout").post(createCheckout);
 router.route("/verify-payment").post(verifyPayment);

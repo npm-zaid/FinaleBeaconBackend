@@ -97,7 +97,7 @@ async function checkSlotConflict(mentorId, slot, lockToken = "") {
     mentor: mentorId,
     slot,
     $or: [
-      { status: "confirmed" },
+      { status: { $in: ["confirmed", "pending_verification"] } },
       {
         status: "pending_payment",
         lockExpiresAt: { $gt: now },
@@ -121,7 +121,7 @@ exports.getAvailability = async (req, res) => {
     const active = await Session.find({
       mentor: mentorId,
       $or: [
-        { status: "confirmed" },
+        { status: { $in: ["confirmed", "pending_verification"] } },
         { status: "pending_payment", lockExpiresAt: { $gt: now } },
       ],
     }).select("slot status lockExpiresAt").lean();
@@ -129,7 +129,9 @@ exports.getAvailability = async (req, res) => {
     res.status(200).json({
       success: true,
       data: {
-        bookedSlots: active.filter((s) => s.status === "confirmed").map((s) => s.slot),
+        bookedSlots: active
+          .filter((s) => s.status === "confirmed" || s.status === "pending_verification")
+          .map((s) => s.slot),
         lockedSlots: active
           .filter((s) => s.status === "pending_payment")
           .map((s) => ({ slot: s.slot, expiresAt: s.lockExpiresAt })),
@@ -439,6 +441,12 @@ exports.verifyPayment = async (req, res) => {
       if (!lockToken || session.lockToken !== lockToken) {
         return res.status(403).json({ success: false, message: "Invalid checkout lock token" });
       }
+      if (session.status === "pending_verification") {
+        return res.status(200).json({
+          success: true,
+          data: { session, pendingVerification: true },
+        });
+      }
       if (session.lockExpiresAt && session.lockExpiresAt <= new Date()) {
         session.status = "expired";
         await session.save();
@@ -456,23 +464,28 @@ exports.verifyPayment = async (req, res) => {
       const duplicateUtr = await Session.findOne({
         _id: { $ne: session._id },
         utrNumber: cleanUtr,
-        status: { $in: ["confirmed", "completed"] },
+        status: { $in: ["pending_verification", "confirmed", "completed"] },
       });
       if (duplicateUtr) {
         return res.status(409).json({
           success: false,
-          message: "This UTR / Transaction Reference ID has already been used for another booking.",
+          message: "This UTR / Transaction Reference ID has already been submitted for another booking.",
         });
       }
 
-      const result = await finalizeConfirmedSession(session, {
-        paymentId: cleanUtr,
-        utrNumber: cleanUtr,
-        upiId: session.upiId,
-        paymentOrderId: session.paymentOrderId,
-        paymentProvider: "upi",
+      // Hold the slot under pending_verification until admin verifies the UPI payment
+      session.status = "pending_verification";
+      session.paymentStatus = "verification_pending";
+      session.paymentProvider = "upi";
+      session.utrNumber = cleanUtr;
+      session.paymentId = cleanUtr;
+      session.lockExpiresAt = null;
+      await session.save();
+
+      return res.status(200).json({
+        success: true,
+        data: { session, pendingVerification: true },
       });
-      return res.status(200).json({ success: true, data: result });
     }
 
     if (hasRazorpayConfig()) {
@@ -685,12 +698,63 @@ exports.getSessionIcs = async (req, res) => {
   }
 };
 
-// ─── PATCH /api/sessions/:id/status  (admin: complete / cancel / refund) ─────
+// ─── GET /api/sessions/status?sessionId=...&lockToken=... (student poll) ─────
+exports.getSessionStatus = async (req, res) => {
+  try {
+    const { sessionId, lockToken } = req.query;
+    if (!sessionId || !lockToken) {
+      return res.status(400).json({ success: false, message: "sessionId and lockToken are required" });
+    }
+    const session = await Session.findOne({ _id: sessionId, lockToken }).lean();
+    if (!session) return res.status(404).json({ success: false, message: "Session not found" });
+
+    let googleCalendarUrl = "";
+    if (session.status === "confirmed" || session.status === "completed") {
+      const mentor = await Mentor.findById(session.mentor).lean();
+      if (mentor) googleCalendarUrl = buildGoogleCalendarUrl(session, mentor);
+    } else {
+      // Never expose Meet link or .ics before admin verification/confirmation
+      session.meetLink = "";
+      session.icsContent = "";
+    }
+
+    res.status(200).json({
+      success: true,
+      data: { session, googleCalendarUrl },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// ─── PATCH /api/sessions/:id/status  (admin: approve / reject / complete / cancel)
 exports.updateStatus = async (req, res) => {
   try {
-    const { status, cancellationReason, cancelledBy, mentorNoShow, refundStatus } = req.body;
+    const { status, cancellationReason, rejectionReason, cancelledBy, mentorNoShow, refundStatus } = req.body;
     const session = await Session.findById(req.params.id);
     if (!session) return res.status(404).json({ success: false, message: "Session not found" });
+
+    if (status === "confirmed") {
+      session.verifiedAt = new Date();
+      const result = await finalizeConfirmedSession(session, {
+        paidAt: new Date(),
+        paymentProvider: session.paymentProvider || "upi",
+      });
+      return res.status(200).json({
+        success: true,
+        data: result.session,
+        googleCalendarUrl: result.googleCalendarUrl,
+      });
+    }
+
+    if (status === "rejected") {
+      session.status = "rejected";
+      session.paymentStatus = "rejected";
+      session.rejectionReason = rejectionReason || "Payment not received / invalid UTR";
+      session.lockExpiresAt = null;
+      await session.save();
+      return res.status(200).json({ success: true, data: session });
+    }
 
     if (status === "cancelled") {
       const slotMs = new Date(session.slot).getTime();

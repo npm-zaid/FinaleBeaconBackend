@@ -101,13 +101,13 @@ exports.getMentorById = async (req, res) => {
     const activeSessions = await Session.find({
       mentor: mentor._id,
       $or: [
-        { status: "confirmed" },
+        { status: { $in: ["confirmed", "pending_verification"] } },
         { status: "pending_payment", lockExpiresAt: { $gt: now } },
       ],
     }).select("slot status lockExpiresAt").lean();
 
     const bookedSlots = activeSessions
-      .filter((s) => s.status === "confirmed")
+      .filter((s) => s.status === "confirmed" || s.status === "pending_verification")
       .map((s) => s.slot);
     const lockedSlots = activeSessions
       .filter((s) => s.status === "pending_payment")

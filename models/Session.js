@@ -46,10 +46,11 @@ const sessionSchema = new mongoose.Schema(
     paymentSignature: { type: String, default: "" },
     paymentStatus: {
       type: String,
-      enum: ["pending", "paid", "failed", "refunded"],
+      enum: ["pending", "verification_pending", "paid", "failed", "rejected", "refunded"],
       default: "pending",
     },
     paidAt: { type: Date, default: null },
+    verifiedAt: { type: Date, default: null },
 
     // Google Meet & Calendar invite
     meetLink: {
@@ -80,6 +81,7 @@ const sessionSchema = new mongoose.Schema(
     cancelledAt:        { type: Date, default: null },
     cancelledBy:        { type: String, enum: ["student", "mentor", "admin", ""], default: "" },
     cancellationReason: { type: String, default: "" },
+    rejectionReason:    { type: String, default: "" },
     refundStatus: {
       type: String,
       enum: ["none", "eligible_full", "processed", "not_eligible"],
@@ -89,7 +91,16 @@ const sessionSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: ["pending_payment", "confirmed", "completed", "cancelled", "expired", "failed"],
+      enum: [
+        "pending_payment",
+        "pending_verification",
+        "confirmed",
+        "completed",
+        "cancelled",
+        "rejected",
+        "expired",
+        "failed",
+      ],
       default: "pending_payment",
     },
   },
