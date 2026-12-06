@@ -7,6 +7,12 @@ const mentorSchema = new mongoose.Schema(
       required: [true, "Mentor name is required"],
       trim: true,
     },
+    email: {
+      type: String,
+      default: "",
+      trim: true,
+      lowercase: true,
+    },
     college: {
       type: String,
       required: [true, "College name is required"],
@@ -52,6 +58,18 @@ const mentorSchema = new mongoose.Schema(
     slots: {
       type: [String],
       default: [],
+    },
+    // Optional pre-configured Google Meet room URL if Google Calendar API isn't configured
+    defaultMeetLink: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    // Mentor's UPI ID for direct session payments (e.g. name@okicici)
+    upiId: {
+      type: String,
+      default: "",
+      trim: true,
     },
     // Gradient tone for the cover card
     tone: {
