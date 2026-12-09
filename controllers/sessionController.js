@@ -44,8 +44,16 @@ async function finalizeConfirmedSession(session, paymentDetails = {}) {
   const mentor = await Mentor.findById(session.mentor);
   if (!mentor) throw new Error("Mentor not found");
 
-  // Idempotent: if already confirmed with meetLink, just attach calendarUrl and return
+  // Idempotent: if already confirmed with meetLink, optionally resend emails if requested, then return
   if (session.status === "confirmed" && session.meetLink) {
+    if (paymentDetails.resendEmails) {
+      const icsContent = session.icsContent || generateIcsInvite(session, mentor);
+      session.icsContent = icsContent;
+      session.mentorName = session.mentorName || mentor.name || "";
+      session.mentorEmail = session.mentorEmail || mentor.email || "";
+      session.emailNotifications = await sendBookingEmails(session, mentor, icsContent);
+      await session.save();
+    }
     return {
       session,
       googleCalendarUrl: buildGoogleCalendarUrl(session, mentor),
@@ -732,15 +740,16 @@ exports.getSessionStatus = async (req, res) => {
 // ─── PATCH /api/sessions/:id/status  (admin: approve / reject / complete / cancel)
 exports.updateStatus = async (req, res) => {
   try {
-    const { status, cancellationReason, rejectionReason, cancelledBy, mentorNoShow, refundStatus } = req.body;
+    const { status, cancellationReason, rejectionReason, cancelledBy, mentorNoShow, refundStatus, resendEmails } = req.body;
     const session = await Session.findById(req.params.id);
     if (!session) return res.status(404).json({ success: false, message: "Session not found" });
 
     if (status === "confirmed") {
-      session.verifiedAt = new Date();
+      session.verifiedAt = session.verifiedAt || new Date();
       const result = await finalizeConfirmedSession(session, {
         paidAt: new Date(),
         paymentProvider: session.paymentProvider || "upi",
+        resendEmails: Boolean(resendEmails),
       });
       return res.status(200).json({
         success: true,
