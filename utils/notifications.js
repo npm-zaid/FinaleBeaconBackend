@@ -102,11 +102,13 @@ function getSmtpConfig() {
     process.env.EMAIL_USER ||
     process.env.GMAIL_USER ||
     DEFAULT_SENDER_EMAIL;
-  const pass = process.env.SMTP_PASS || process.env.EMAIL_PASS || process.env.GMAIL_APP_PASSWORD;
-  if (!user || !pass) return null;
+  const rawPass = process.env.SMTP_PASS || process.env.EMAIL_PASS || process.env.GMAIL_APP_PASSWORD;
+  if (!user || !rawPass) return null;
 
   const host = process.env.SMTP_HOST || (user.includes("@gmail.") ? "smtp.gmail.com" : "");
   if (!host) return null;
+
+  const pass = host === "smtp.gmail.com" ? rawPass.replace(/\s+/g, "") : rawPass;
 
   const port = Number(process.env.SMTP_PORT || 465);
   const secure = process.env.SMTP_SECURE ? process.env.SMTP_SECURE === "true" : port === 465;
