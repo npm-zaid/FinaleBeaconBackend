@@ -58,6 +58,8 @@ async function finalizeConfirmedSession(session, paymentDetails = {}) {
   session.meetLink = meet.meetLink;
   session.meetSource = meet.meetSource;
   session.calendarEventId = meet.calendarEventId;
+  session.mentorName = session.mentorName || mentor.name || "";
+  session.mentorEmail = session.mentorEmail || mentor.email || "";
   session.status = "confirmed";
   session.paymentStatus = "paid";
   session.paidAt = paymentDetails.paidAt || new Date();
@@ -744,6 +746,7 @@ exports.updateStatus = async (req, res) => {
         success: true,
         data: result.session,
         googleCalendarUrl: result.googleCalendarUrl,
+        emailNotifications: result.session.emailNotifications,
       });
     }
 
