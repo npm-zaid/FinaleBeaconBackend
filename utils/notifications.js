@@ -94,8 +94,14 @@ function buildGoogleCalendarUrl(session, mentor) {
   return `https://calendar.google.com/calendar/render?${qs.toString()}`;
 }
 
+const DEFAULT_SENDER_EMAIL = "finalebeacon@gmail.com";
+
 function getSmtpConfig() {
-  const user = process.env.SMTP_USER || process.env.EMAIL_USER || process.env.GMAIL_USER;
+  const user =
+    process.env.SMTP_USER ||
+    process.env.EMAIL_USER ||
+    process.env.GMAIL_USER ||
+    DEFAULT_SENDER_EMAIL;
   const pass = process.env.SMTP_PASS || process.env.EMAIL_PASS || process.env.GMAIL_APP_PASSWORD;
   if (!user || !pass) return null;
 
@@ -111,6 +117,7 @@ function getSmtpConfig() {
     secure,
     auth: { user, pass },
     from: process.env.EMAIL_FROM || `FinaleBeacon Mentors <${user}>`,
+    replyTo: process.env.EMAIL_REPLY_TO || user,
   };
 }
 
@@ -118,9 +125,10 @@ async function sendViaResend({ to, subject, html, icsContent }) {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return { sent: false, provider: "none", error: "RESEND_API_KEY not configured" };
 
-  const from = process.env.EMAIL_FROM || "FinaleBeacon Mentors <onboarding@resend.dev>";
+  const from = process.env.EMAIL_FROM || `FinaleBeacon Mentors <${DEFAULT_SENDER_EMAIL}>`;
   const body = {
     from,
+    reply_to: process.env.EMAIL_REPLY_TO || DEFAULT_SENDER_EMAIL,
     to: Array.isArray(to) ? to : [to],
     subject,
     html,
@@ -170,6 +178,7 @@ async function sendViaSmtp({ to, subject, html, icsContent }) {
 
     const mailOptions = {
       from: smtp.from,
+      replyTo: smtp.replyTo,
       to: Array.isArray(to) ? to.join(", ") : to,
       subject,
       html,
@@ -202,7 +211,7 @@ async function sendEmail(payload) {
   return {
     sent: false,
     provider: "none",
-    error: "No email provider configured (set RESEND_API_KEY or SMTP_USER/SMTP_PASS)",
+    error: `Set SMTP_PASS (Gmail App Password for ${DEFAULT_SENDER_EMAIL}) or RESEND_API_KEY`,
   };
 }
 
@@ -299,7 +308,7 @@ async function sendBookingEmails(session, mentor, icsContent) {
   };
 
   if (activeProvider === "none") {
-    result.lastError = "No email provider configured (set RESEND_API_KEY or SMTP_USER/SMTP_PASS)";
+    result.lastError = `Set SMTP_PASS (Gmail App Password for ${DEFAULT_SENDER_EMAIL}) or RESEND_API_KEY`;
     return result;
   }
 

@@ -299,6 +299,10 @@ exports.createCheckout = async (req, res) => {
     session.studentPhone = (studentPhone || "").trim();
 
     const mentorDoc = await Mentor.findById(session.mentor);
+    if (mentorDoc) {
+      session.mentorName = session.mentorName || mentorDoc.name || "";
+      session.mentorEmail = session.mentorEmail || mentorDoc.email || "";
+    }
     const targetUpiId = (mentorDoc?.upiId || process.env.PLATFORM_UPI_ID || "").trim();
 
     if (targetUpiId) {
