@@ -49,6 +49,15 @@ app.get("/", (_req, res) => {
   });
 });
 
+// JSON Error Handler (ensures Multer / Cloudinary / runtime errors return CORS-safe JSON)
+app.use((err, _req, res, _next) => {
+  const status = err.code === "LIMIT_FILE_SIZE" ? 413 : err.statusCode || err.http_code || 500;
+  res.status(status).json({
+    success: false,
+    message: err.message || "Server error",
+  });
+});
+
 // ---------- Start Server ----------
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
